@@ -4,7 +4,7 @@ Tags: gdpr, cookie consent, cookie banner, google consent mode, privacy
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 1.8.0
+Stable tag: 1.8.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -84,6 +84,10 @@ The plugin checks its GitHub repository for a newer release twice a day, as part
 Its settings and the consent log are removed. The Cookie Policy page stays, since it is a normal page on your site. Deactivating removes nothing.
 
 == Changelog ==
+
+= 1.8.1 =
+* Security: the script blocker now only acts on a tag's own address and leaves the rest of the tag untouched. Updating is recommended, especially on WordPress 6.9 and older.
+* Security: text sent by a visitor's browser can no longer end up as a formula when the consent log export is opened in a spreadsheet, including those that split on semicolons. Such text gets an apostrophe in front of it in the file; the log itself is unchanged.
 
 = 1.8.0 =
 * New: a retention period for the consent log. Under Settings → Consent Log you can keep records forever (the default — nothing changes unless you choose otherwise) or for 1, 2, 3 or 5 years. Older records are then deleted automatically once a day.
@@ -175,6 +179,9 @@ Its settings and the consent log are removed. The Cookie Policy page stays, sinc
 * Initial release
 
 == Upgrade Notice ==
+
+= 1.8.1 =
+Security fixes for the script blocker and the consent log export. Updating is recommended for all sites.
 
 = 1.8.0 =
 Adds an optional retention period for the consent log. Off by default: no records are deleted unless you set a period.
