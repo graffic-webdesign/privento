@@ -42,6 +42,29 @@ foreach ( [ 'DK' => 'dk', 'dk' => 'dk', 'XX' => 'xx', 'DENMARK' => '', 'd1' => '
 }
 unset( $_SERVER['HTTP_CF_IPCOUNTRY'], $_SERVER['REMOTE_ADDR'] );
 
+// The User-Agent is the visitor's to choose, and the export is opened in a
+// spreadsheet. No cell may start a formula, whether the program splits on
+// commas or, as with Danish regional settings, on semicolons.
+$csv_line = static function ( string $agent ) use ( $logger ): string {
+    $out = fopen( 'php://memory', 'w+' );
+    t_call_private( $logger, 'put_csv_row', $out, [ 'id' => '1', 'user_agent' => $agent, 'version' => '1' ] );
+    rewind( $out );
+    return rtrim( stream_get_contents( $out ), "\n" );
+};
+$agents = [ '=1+1', 'x\\",=1+1,', 'x;=1+1;y', 'x; +1+1', 'x,@SUM(1)', 'x";-1+1', "x;\t=1+1" ];
+foreach ( $agents as $agent ) {
+    $formulas = 0;
+    foreach ( [ ',', ';' ] as $separator ) {
+        foreach ( str_getcsv( $csv_line( $agent ), $separator, '"', '' ) as $cell ) {
+            $formulas += preg_match( '/^\s*[=+\-@]/', (string) $cell );
+        }
+    }
+    t_assert( 0 === $formulas, 'no_formula_cell_from_agent_' . json_encode( $agent ) );
+}
+t_assert( 3 === count( str_getcsv( $csv_line( 'x\\",=1+1,' ), ',', '"', '' ) ), 'agent_cannot_add_columns_to_the_export' );
+$agent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0 Safari/537.36';
+t_assert( $agent === str_getcsv( $csv_line( $agent ), ',', '"', '' )[1], 'ordinary_agent_is_exported_unchanged' );
+
 // Tracking IDs end up inside script tags and URLs. Keep only what an ID can
 // contain; never blank an unusual but valid one.
 $clean = t_call_private( new \Privento\Admin\Ajax(), 'sanitize_settings', [

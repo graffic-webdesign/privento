@@ -362,32 +362,35 @@ class Frontend {
     public function block_scripts_callback( string $html ): string {
         $blocked_patterns = $this->get_blocked_patterns();
 
-        $alternation = implode( '|', array_map(
-            static fn( string $p ): string => preg_quote( $p, '/' ),
-            array_keys( $blocked_patterns )
-        ) );
+        // One attribute, read the way a browser reads it: a quoted value is
+        // consumed whole, so nothing inside it can pass for a src of its own.
+        // Matching across that boundary would close the value early and turn
+        // the rest of it into live attributes.
+        $attribute = '[^\s\/>][^\s\/>=]*+(?:\s*+=\s*+(?:"[^"]*+"|\'[^\']*+\'|[^\s>"\'][^\s>]*+))?+';
 
-        // One pass per tag. The lookbehind keeps lazy-loaders' data-src="…" out:
-        // those embeds are not loading anything yet.
+        // One pass per tag. Whole attributes also keep lazy-loaders'
+        // data-src="…" out: those embeds are not loading anything yet.
         foreach ( [ 'script', 'iframe' ] as $tag ) {
             $result = preg_replace_callback(
-                '/<' . $tag . '([^>]*)((?<![\w-])src=["\'])([^"\']*(?:' . $alternation . ')[^"\']*)["\']([^>]*)>/i',
-                function ( array $m ) use ( $blocked_patterns, $tag ): string {
-                    $category = 'marketing';
-                    foreach ( $blocked_patterns as $pattern => $cat ) {
+                '/<' . $tag . '(?=[\s\/])'
+                    . '((?:[\s\/]++|(?!src[\s=\/>])' . $attribute . ')*+)'
+                    . 'src\s*+=\s*+(?|(")([^"]*+)"|(\')([^\']*+)\')'
+                    . '((?:[\s\/]++|' . $attribute . ')*+)>/i',
+                static function ( array $m ) use ( $blocked_patterns, $tag ): string {
+                    foreach ( $blocked_patterns as $pattern => $category ) {
                         if ( false !== stripos( $m[3], $pattern ) ) {
-                            $category = $cat;
-                            break;
+                            return sprintf(
+                                '<%1$s%2$sdata-src=%3$s%4$s%3$s data-privento-category=%3$s%5$s%3$s data-privento-blocked=%3$s1%3$s%6$s>',
+                                $tag,
+                                $m[1],
+                                $m[2],
+                                esc_attr( $m[3] ),
+                                esc_attr( $category ),
+                                $m[4]
+                            );
                         }
                     }
-                    return sprintf(
-                        '<%s%sdata-src="%s" data-privento-category="%s" data-privento-blocked="1"%s>',
-                        $tag,
-                        $m[1],
-                        esc_attr( $m[3] ),
-                        esc_attr( $category ),
-                        $m[4]
-                    );
+                    return $m[0];
                 },
                 $html
             );

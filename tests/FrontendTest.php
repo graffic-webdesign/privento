@@ -27,6 +27,37 @@ t_assert(
 $own = '<script src="/wp-includes/js/jquery.js"></script>';
 t_assert( $own === $frontend->block_scripts_callback( $own ), 'leaves_unknown_script_untouched' );
 
+// Only the tag's real src counts. Text that looks like a src inside another
+// attribute is left alone: rewriting it would close that attribute early and
+// turn the rest of its value into live attributes, such as onload.
+$nested = '<iframe src="https://evil.example/" scrolling="x src=\'https://youtube.com/embed/x\' onload=alert(1) y"></iframe>';
+t_assert( $nested === $frontend->block_scripts_callback( $nested ), 'src_inside_another_attribute_is_not_rewritten' );
+
+$before = '<iframe title="x src=\'https://youtube.com/embed/x\' onload=alert(1) y" src="https://evil.example/"></iframe>';
+t_assert( $before === $frontend->block_scripts_callback( $before ), 'src_inside_an_earlier_attribute_is_not_rewritten' );
+
+$out = $frontend->block_scripts_callback( '<iframe src="https://youtube.com/embed/real" scrolling="x src=\'https://youtube.com/embed/x\' onload=alert(1) y"></iframe>' );
+t_assert(
+    str_contains( $out, 'data-src="https://youtube.com/embed/real"' )
+    && str_contains( $out, 'scrolling="x src=\'https://youtube.com/embed/x\' onload=alert(1) y"' ),
+    'real_src_is_blocked_and_the_other_attribute_stays_whole'
+);
+
+// A stray = starts an attribute name in a browser, so this src is only a value.
+$stray = '<iframe ==src=\'https://youtube.com/embed/x\'></iframe>';
+t_assert( $stray === $frontend->block_scripts_callback( $stray ), 'src_after_a_stray_equals_sign_is_a_value' );
+
+// Same escape through a tag that is itself text inside an attribute.
+$out = $frontend->block_scripts_callback( '<p title="<iframe src=\'https://youtube.com/embed/x\' onload=alert(1)>">' );
+t_assert( 2 === substr_count( $out, '"' ), 'rewriting_keeps_the_original_quote_character' );
+
+$out = $frontend->block_scripts_callback( "<script async\n src = 'https://www.googletagmanager.com/gtag/js?id=G-1' data-x=\"a > b\"></script>" );
+t_assert(
+    str_contains( $out, "data-src='https://www.googletagmanager.com/gtag/js?id=G-1'" )
+    && str_contains( $out, 'data-x="a > b"></script>' ),
+    'blocks_single_quoted_src_with_spaces_and_a_gt_in_another_attribute'
+);
+
 // The policy link is part of the banner text — the closing sentence of the
 // paragraph, not a line of its own squeezed in above the buttons — and its
 // wording is a text setting like the others.

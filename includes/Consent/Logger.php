@@ -144,9 +144,7 @@ class Logger {
         header( 'Content-Disposition: attachment; filename=privento-consent-log-' . gmdate( 'Y-m-d' ) . '.csv' );
 
         $out = fopen( 'php://output', 'w' );
-        // The escape argument is spelled out: leaving it to the default is
-        // deprecated from PHP 8.4, and the notice would land inside the file.
-        fputcsv( $out, $columns, ',', '"', '\\' );
+        $this->put_csv_row( $out, $columns );
 
         // Newest first, a thousand rows at a time, so a large log never has to
         // fit in memory. Ids rise with time, so paging on id keeps the order.
@@ -161,7 +159,7 @@ class Logger {
                 ARRAY_A
             );
             foreach ( (array) $rows as $row ) {
-                fputcsv( $out, array_map( [ $this, 'escape_csv_field' ], $row ), ',', '"', '\\' );
+                $this->put_csv_row( $out, $row );
                 $before = (int) $row['id'];
             }
         } while ( $rows && 1000 === count( $rows ) );
@@ -171,15 +169,22 @@ class Logger {
     }
 
     /**
+     * @param resource $out
+     */
+    private function put_csv_row( $out, array $row ): void {
+        // No escape character: PHP's default backslash leaves a quote after it
+        // undoubled, which ends the field early in every spreadsheet app.
+        fputcsv( $out, array_map( [ $this, 'escape_csv_field' ], $row ), ',', '"', '' );
+    }
+
+    /**
      * Prevent CSV formula injection: user_agent is visitor-controlled, and a
-     * leading =, +, - or @ would execute as a formula in spreadsheet apps.
+     * leading =, +, - or @ would execute as a formula in spreadsheet apps. The
+     * same goes after a separator inside the field: with Danish regional
+     * settings, for one, the file is split on semicolons.
      */
     private function escape_csv_field( mixed $value ): string {
-        $value = (string) $value;
-        if ( '' !== $value && in_array( $value[0], [ '=', '+', '-', '@' ], true ) ) {
-            $value = "'" . $value;
-        }
-        return $value;
+        return preg_replace( '/(^|[;,\t\r\n"])(\s*)(?=[=+\-@])/', "$1$2'", (string) $value );
     }
 
     /**
